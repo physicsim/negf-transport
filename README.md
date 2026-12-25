@@ -3,7 +3,7 @@
 > 1D 유효질량 NEGF 부터 시작해 포아송과 자기일관으로 결합한 나노 트랜지스터(2중 게이트, GAA, 터널 FET)까지. 모든 단계를 해석해나 보존 법칙으로 검증해요.
 > **English:** A from-scratch NEGF quantum-transport code (NumPy/SciPy), validated step by step against analytic results, building up to self-consistent Poisson–NEGF simulations of ultra-scaled MOSFETs and tunnel FETs.
 
-**진행:** 1 주차 (1D 기초) 완료 · 계획 2027-01-12 ~ 02-12
+**진행:** 2 주차 (자기일관, 2D MOSFET) 완료 · 계획 2027-01-12 ~ 02-12
 
 ## 1 주차 결과
 | 확인 | 결과 | 노트 |
@@ -19,12 +19,26 @@
 | 전자 밀도 (sqrt 에너지 격자) | 25 점으로 10⁻¹² (균일 격자는 400 점에도 17 % 오차) | day05 |
 | 전류 보존 (결합마다) | 10⁻¹⁰ | day05 |
 
+## 2 주차 결과
+| 확인 | 결과 | 노트 |
+|---|---|---|
+| 실리콘 3 nm 막: 가벼운 가둠 골짜기가 6.7 kT 위로 | 바닥 골짜기 2 개만 채워짐 | day06 |
+| QPC 전도도 계단 (모드 공간, 4 K) | 1.012, 2.012, 2.995 × 2q²/h | day06 |
+| 자기일관 포아송-NEGF: 선형 포아송 vs 비선형 (페르미 예측자) | 발산 vs 평형 5 번, 바이어스 16 번 | day07 |
+| 볼츠만 예측자 (축퇴 영역에서 dn/dφ 과대평가) | 27 배 느림 | day07 |
+| 반고전 극한 (n+ 안쪽 밀도 vs F_{−1/2}) | 0.6 % | day08 |
+| RGF vs 직접 역행렬 / 시간 | 10⁻¹⁵ / 가로 40 점에서 91 배 빠름 | day09 |
+| 모드 공간 vs 실공간 (QPC) | 매끈하면 평균 0.02, 급격하면 0.55 차이 | day09 |
+| 2D 2중 게이트 MOSFET 자기일관 | 6–9 번 반복, 1–2 초 | day10 |
+| L_g 10 nm: SS / DIBL / I_on/I_off | 74 mV/dec / 93 mV/V / 1.3 × 10⁵ | day11 |
+| 꺼짐 전류 중 소스-드레인 터널링 | 45 % (장벽 꼭대기 모형과 비교) | day11 |
+
 ## 실행
 Codespace (CPU) 에서:
 ```bash
 pip install -r requirements.txt      # Codespace 는 자동
-python -m pytest -q                   # 23 개, 2 초
-cd scripts && for d in day01_onelevel day02_chain day03_barrier day04_rtd day05_density; do python $d.py; done
+python -m pytest -q                   # 40 개, 약 15 초
+cd scripts && for d in day0*.py day1*.py; do python $d; done     # 2 주차 전체 약 6 분 (CPU 2 코어)
 ```
 그림과 요약은 `results/dayNN/`.
 
@@ -36,6 +50,12 @@ negf/chain.py       1D 유효질량 소자: 자기에너지, G 의 첫·끝 열 
 negf/analytic.py    연속 해석해: 사각 장벽, 전달 행렬 (조각별 일정 퍼텐셜)
 negf/transport.py   적응 에너지 격자, Landauer, Tsu-Esaki, 전자 밀도 (sqrt 격자)
 negf/devices.py     장벽, RTD 만들기
+negf/fermi.py       페르미-디랙 적분 F_{-1/2}, 폭 방향 운동량 적분
+negf/mixing.py      단순 혼합, Anderson 혼합 (재시작)
+negf/scf1d.py       1D 자기일관 포아송-NEGF (비선형 포아송 예측자, 자연 길이 게이트)
+negf/modes.py       부대역, 양자 점 접촉, 모드 공간 투과율
+negf/rgf.py         재귀 그린 함수, 리드 자기에너지 (모드 분해, Sancho-Rubio), 2D 실공간 띠
+negf/mosfet.py      2D 2중 게이트 MOSFET: 2D 포아송 (유한 부피) + 모드 공간 NEGF
 scripts/            날짜별 실행 스크립트
 tests/              해석해·보존 법칙 테스트
 notes/              날짜별 유도 노트
@@ -44,4 +64,7 @@ notes/              날짜별 유도 노트
 ## 참고
 - S. Datta, *Quantum Transport: Atom to Transistor*, Cambridge (2005).
 - R. Tsu, L. Esaki, *Tunneling in a finite superlattice*, Appl. Phys. Lett. 22, 562 (1973).
+- Z. Ren et al., *nanoMOS 2.5: A two-dimensional simulator for quantum transport in double-gate MOSFETs*, IEEE TED 50, 1914 (2003).
+- A. Trellakis et al., *Iteration scheme for the solution of the two-dimensional Schrödinger-Poisson equations in quantum structures*, J. Appl. Phys. 81, 7880 (1997).
+- M. Lundstrom, J. Guo, *Nanoscale Transistors: Device Physics, Modeling and Simulation*, Springer (2006).
 - R. Lake, G. Klimeck, R. C. Bowen, D. Jovanovic, *Single and multiband modeling of quantum electron transport through layered semiconductor devices*, J. Appl. Phys. 81, 7845 (1997).

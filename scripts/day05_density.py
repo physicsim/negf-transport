@@ -23,7 +23,7 @@ for n in (25, 50, 100, 400):
     fl = fermi(El, EF, kT)
     n_u = electron_density(uni, El, fl, fl).mean()
     rows.append((n, f"{n_s/n_exact-1:+.1e}", f"{n_u/n_exact-1:+.1e}"))
-print(f"정확한 밀도 {n_exact:.4f} /nm  (3D 로 바꾸면 이 단면당 값)")
+print(f"정확한 밀도 {n_exact:.4f} /nm (1D 사슬의 길이당 전자 수)")
 table(rows, ["에너지 점", "sqrt 격자 상대 오차", "균일 격자 상대 오차"])
 
 # ② 바이어스별 RTD 밀도와 전류 보존

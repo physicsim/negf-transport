@@ -86,3 +86,16 @@ def density(dev, mu1, mu2, kT, n=1500):
         A = np.array([dev.spectral(e)[which] for e in E])
         n_out += 2 * (w * fermi(E, mu, kT)) @ A / (2 * np.pi) / dev.a
     return n_out
+
+
+def density_weighted(dev, occ1, occ2, top, n=400):
+    """일반화된 밀도: n_i = ∫ dE/2π [A1_ii occ1(E) + A2_ii occ2(E)] / a   (스핀·골짜기 계수 미포함).
+    occ1, occ2 는 E 배열을 받는 함수 (1D 면 페르미 함수, 2D 소자면 가로 적분 N_z)."""
+    out = np.zeros(dev.N)
+    for which, Ub, occ in ((0, dev.U_L, occ1), (1, dev.U_R, occ2)):
+        if top <= Ub:
+            continue
+        E, w = sqrt_grid(Ub, top, n)
+        A = np.array([dev.spectral(e)[which] for e in E])
+        out += (w * occ(E)) @ A / (2 * np.pi) / dev.a
+    return out
