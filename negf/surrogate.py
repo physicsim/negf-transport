@@ -10,6 +10,7 @@
   3. 첫 바깥 반복의 잔차 r1 = max|G(φ0) - φ0| 를 φ0 의 오차 추정으로 씀 (정답 없이)
      (P2 에서 '뉴턴 한 걸음' 이 오차를 추정한 것의 양자 수송판)
 """
+import multiprocessing as mp
 import time
 from concurrent.futures import ProcessPoolExecutor
 
@@ -37,7 +38,10 @@ def make_dataset(P, workers=2, **kw):
     """매개변수 배열 P (n, 3) → φ* (n, Nx, Ny), 반복 수, 시간."""
     jobs = [(p, kw) for p in P]
     if workers > 1:
-        with ProcessPoolExecutor(workers) as ex:
+        # 파이썬 3.14 부터 리눅스 기본 방식이 forkserver 라, 스크립트 맨 위에서 부르면 메인 모듈을 다시 읽다 멈춰요.
+        # 리눅스·macOS 에서는 fork 를 명시 (윈도우는 fork 가 없어 기본값).
+        ctx = mp.get_context("fork") if "fork" in mp.get_all_start_methods() else None
+        with ProcessPoolExecutor(workers, mp_context=ctx) as ex:
             out = list(ex.map(_solve_one, jobs))
     else:
         out = [_solve_one(j) for j in jobs]
