@@ -189,7 +189,7 @@ class DGMOSFET:
                 if E_sub[:, k].max() > 30 * self.kT:          # 장벽이 μ_S 보다 30 kT 위: 무시
                     continue
                 E = np.linspace(lo, 25 * self.kT + max(0, lo), nE)
-                T = dev.transmission(E)
+                T = dev.spectral_batch(E)[2]
                 supply = n_transverse(0.0, E, v["m_z"], self.kT) - n_transverse(-VD, E, v["m_z"], self.kT)
                 tot += np.trapezoid(T * supply, E)
             out.append(v["g"] * G0 * tot * 1e9)          # A/nm → A/m = μA/μm

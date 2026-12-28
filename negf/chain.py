@@ -129,6 +129,41 @@ class Device1D:
         G1, G2 = -2 * s1.imag, -2 * s2.imag
         return np.abs(g1) ** 2 * G1, np.abs(gN) ** 2 * G2, G1 * G2 * abs(g1[-1]) ** 2
 
+    def spectral_batch(self, E):
+        """spectral() 을 에너지 여러 개에 한 번에 (벡터화된 스칼라 RGF 재귀).
+        에너지마다 scipy 를 부르는 대신, 격자점 N 번의 반복 각각을 에너지 배열 전체에 대해 계산.
+          gR_{N-1} = 1/d_{N-1},  gR_i = 1/(d_i - t² gR_{i+1})      (d_i = E - 2t - U_i - Σ)
+          G_{00} = gR_0,  G_{i+1,0} = -gR_{i+1} · t · G_{i0}       (M 의 비대각 = +t)
+          왼쪽에서도 같은 방법으로 G_{i,N-1}.
+        반환: A1 (nE, N), A2 (nE, N), T (nE)"""
+        E = np.atleast_1d(np.asarray(E, float))
+        s1, s2 = self.sigmas(E)
+        t, N = self.t, self.N
+        d = E[:, None] - 2 * t - self.U[None, :] + 0j
+        d[:, 0] -= s1
+        d[:, -1] -= s2
+        gR = np.empty_like(d)
+        gR[:, -1] = 1 / d[:, -1]
+        for i in range(N - 2, -1, -1):
+            gR[:, i] = 1 / (d[:, i] - t * t * gR[:, i + 1])
+        G0 = np.empty_like(d)
+        G0[:, 0] = gR[:, 0]
+        for i in range(N - 1):
+            G0[:, i + 1] = -gR[:, i + 1] * t * G0[:, i]
+        gL = np.empty_like(d)
+        gL[:, 0] = 1 / d[:, 0]
+        for i in range(1, N):
+            gL[:, i] = 1 / (d[:, i] - t * t * gL[:, i - 1])
+        GN = np.empty_like(d)
+        GN[:, -1] = gL[:, -1]
+        for i in range(N - 1, 0, -1):
+            GN[:, i - 1] = -gL[:, i - 1] * t * GN[:, i]
+        G1, G2 = -2 * s1.imag, -2 * s2.imag
+        A1 = np.abs(G0) ** 2 * G1[:, None]
+        A2 = np.abs(GN) ** 2 * G2[:, None]
+        T = G1 * G2 * np.abs(G0[:, -1]) ** 2
+        return A1, A2, T
+
     def bond_current(self, E, f1, f2):
         """에너지 E 에서 결합 (i → i+1) 을 지나는 전류 밀도 (단위 q/h, 스핀 하나).
 

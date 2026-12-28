@@ -88,6 +88,9 @@ def density(dev, mu1, mu2, kT, n=1500):
     return n_out
 
 
+BATCH = True      # False 면 에너지마다 따로 (2/3 성능 비교용)
+
+
 def density_weighted(dev, occ1, occ2, top, n=400):
     """일반화된 밀도: n_i = ∫ dE/2π [A1_ii occ1(E) + A2_ii occ2(E)] / a   (스핀·골짜기 계수 미포함).
     occ1, occ2 는 E 배열을 받는 함수 (1D 면 페르미 함수, 2D 소자면 가로 적분 N_z)."""
@@ -96,6 +99,9 @@ def density_weighted(dev, occ1, occ2, top, n=400):
         if top <= Ub:
             continue
         E, w = sqrt_grid(Ub, top, n)
-        A = np.array([dev.spectral(e)[which] for e in E])
+        if BATCH and hasattr(dev, "spectral_batch"):
+            A = dev.spectral_batch(E)[which]
+        else:
+            A = np.array([dev.spectral(e)[which] for e in E])
         out += (w * occ(E)) @ A / (2 * np.pi) / dev.a
     return out

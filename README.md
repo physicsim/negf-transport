@@ -3,7 +3,7 @@
 > 1D 유효질량 NEGF 부터 시작해 포아송과 자기일관으로 결합한 나노 트랜지스터(2중 게이트, GAA, 터널 FET)까지. 모든 단계를 해석해나 보존 법칙으로 검증해요.
 > **English:** A from-scratch NEGF quantum-transport code (NumPy/SciPy), validated step by step against analytic results, building up to self-consistent Poisson–NEGF simulations of ultra-scaled MOSFETs and tunnel FETs.
 
-**진행:** 3 주차 (축소, 골짜기, GAA, 터널 FET) 완료 · 계획 2027-01-12 ~ 02-12
+**진행:** 4 주차까지 완료 (보고서 초안 `docs/report.md`, 결과 요약 `results/master_table.md`) · 계획 2027-01-12 ~ 02-12
 
 ## 1 주차 결과
 | 확인 | 결과 | 노트 |
@@ -44,11 +44,20 @@
 | 균일 전기장 대역간 터널링 vs Kane (Landau-Zener) | 기울기 0.4 %, 앞 계수 0.955 (Wilson 항 없으면 1.92: 격자 두 배 문제) | day15 |
 | 터널 FET 최소 SS (GaAs / InGaAs / InAs) | 29 / 42 / 73 mV/dec, 켜짐 전류와 양극성의 맞교환 | day16 |
 
+## 4 주차 결과
+| 확인 | 결과 | 노트 |
+|---|---|---|
+| 대리모델 (PCA + RBF) 초기 전위: 바깥 반복 | 5.6 → 2.6 (분포 안), 기본 초기값 실패 9/10 → 0/10 (V_G 높음) | day18 |
+| 첫 반복 잔차로 대리모델 오차 추정 (정답 없이) | 순위 상관 0.991, 실패 감지 AUROC 1.00 | day18 |
+| Büttiker 탐침: 1/T = 1 + L/λ, λ = 2ħv/γ | 0.1 % 안, 전류 보존 0 | day19 |
+| 게이트 와이어 탄도율 (채널 10 / 20 / 40 nm) | 0.72 / 0.51 / 0.33 | day19 |
+| 에너지 벡터화 · 2 코어 병렬 | 2.5 배 · 1.9 배 | day20 |
+
 ## 실행
 Codespace (CPU) 에서:
 ```bash
 pip install -r requirements.txt      # Codespace 는 자동
-python -m pytest -q                   # 51 개, 약 15 초
+python -m pytest -q                   # 55 개, 약 15 초
 cd scripts && for d in day0*.py day1*.py; do python $d; done     # 2 주차 전체 약 6 분 (CPU 2 코어)
 ```
 그림과 요약은 `results/dayNN/`.
@@ -70,7 +79,11 @@ negf/mosfet.py      2D 2중 게이트 MOSFET: 2D 포아송 (유한 부피) + 모
 negf/sp3s.py        P1 의 sp3s* 강결합 (Vogl) → 복소 밴드구조
 negf/twoband.py     2 밴드 격자 모형 (대역간 터널링), Kane 식
 negf/tfet.py        터널 FET (2 밴드 NEGF, 자연 길이 정전기)
+negf/buttiker.py    Büttiker 탐침 산란 (다단자 Landauer-Büttiker)
+negf/surrogate.py   자기일관 해의 PCA + RBF 대리모델
 params/             (선택) P1 의 si_effmass_model.json 을 두면 DFT 질량 사용
+docs/report.md      기술 보고서 (초안)
+notebooks/          Colab·Kaggle CPU 재현 노트북
 scripts/            날짜별 실행 스크립트
 tests/              해석해·보존 법칙 테스트
 notes/              날짜별 유도 노트
@@ -85,4 +98,6 @@ notes/              날짜별 유도 노트
 - E. O. Kane, *Zener tunneling in semiconductors*, J. Phys. Chem. Solids 12, 181 (1959).
 - P. Vogl, H. P. Hjalmarson, J. D. Dow, J. Phys. Chem. Solids 44, 365 (1983).
 - A. M. Ionescu, H. Riel, *Tunnel field-effect transistors as energy-efficient electronic switches*, Nature 479, 329 (2011).
+- M. Lundstrom, *Elementary scattering theory of the Si MOSFET*, IEEE EDL 18, 361 (1997).
+- P. Aleksandrov et al., *Fully convolutional generative machine learning method for accelerating NEGF simulations*, SISPAD 2023 (arXiv:2309.09374).
 - R. Lake, G. Klimeck, R. C. Bowen, D. Jovanovic, *Single and multiband modeling of quantum electron transport through layered semiconductor devices*, J. Appl. Phys. 81, 7845 (1997).
