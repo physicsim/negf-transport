@@ -42,9 +42,11 @@ print(f"\n② 채널 산란 γ = {gam*1e3:.1f} meV (전자 에너지 kT 에서 �
 rows, B = [], {}
 t0 = time.time()
 for L in (10.0, 20.0, 40.0):
-    w = Wire1D(L_s=10, L_ch=L, L_d=10, a=a, lam=2.12, phi_ms=0.4, n_energy=400)
+    # 에너지 점 1500: 400 이면 40 nm 채널에서 전하가 들쭉날쭉해 자기일관이 3 mV 에서 멈춰요 (day21 노트)
+    w = Wire1D(L_s=10, L_ch=L, L_d=10, a=a, lam=2.12, phi_ms=0.4, n_energy=1500)
     for VD in (0.05, 0.3):
         r = w.solve(VD=VD, VG=0.5, mixer=AndersonMixer(1.0, 5, restart=1.5))
+        assert r["converged"], f"자기일관 미수렴: L = {L}, V_D = {VD}, 마지막 |Δφ| = {r['history'][-1]:.1e}"
         c = ProbeChain(-r["phi"], m, a, np.where((w.x > 10) & (w.x < 10 + L), gam, 0.0))
         Eg = np.linspace(min(c.U_L, c.U_R) + 1e-6, 25 * KT300, 300)
         df = fermi(Eg, 0, KT300) - fermi(Eg, -VD, KT300)
@@ -52,9 +54,9 @@ for L in (10.0, 20.0, 40.0):
         Is = G0 * np.trapezoid(c.T_eff_batch(Eg) * df, Eg)
         b = Is / Ib
         B[(L, VD)] = b
-        rows.append((L, VD, f"{Ib*1e6:.3f}", f"{Is*1e6:.3f}", f"{b:.2f}", f"{lam_t/(lam_t+L):.2f}", f"{b*L/(1-b):.0f}"))
+        rows.append((L, VD, r["iterations"], f"{Ib*1e6:.3f}", f"{Is*1e6:.3f}", f"{b:.2f}", f"{lam_t/(lam_t+L):.2f}", f"{b*L/(1-b):.0f}"))
 print(f"계산 {time.time()-t0:.0f} s (전위는 탄도 자기일관 해를 그대로 씀)")
-table(rows, ["L_ch", "V_D", "탄도 I (μA)", "산란 I (μA)", "탄도율 B", "λ/(λ+L), λ = 10", "실효 λ = BL/(1-B)"])
+table(rows, ["L_ch", "V_D", "반복", "탄도 I (μA)", "산란 I (μA)", "탄도율 B", "λ/(λ+L), λ = 10", "실효 λ = BL/(1-B)"])
 
 fig, ax = plt.subplots(1, 2, figsize=(11, 4))
 for g, (L, inv, p) in fits.items():
