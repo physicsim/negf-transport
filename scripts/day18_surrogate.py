@@ -12,7 +12,7 @@ rng = np.random.default_rng(0)
 t0 = time.time()
 Ptr = sample(100, rng)
 phis, its, ts, conv = make_dataset(Ptr, workers=2)
-print(f"학습 데이터 100 개: {time.time()-t0:.0f} s (자기일관 평균 {its.mean():.1f} 번, 한 개 {ts.mean():.2f} s, 모두 수렴 {conv.all()})")
+print(f"학습 데이터 100 개: {time.time()-t0:.0f} s (2 프로세스 병렬, 자기일관 평균 {its.mean():.1f} 번, 모두 수렴 {conv.all()})")
 sur = PCARBF(n_modes=12).fit(Ptr, phis)
 print(f"주성분 12 개가 설명하는 분산 {sur.explained*100:.5f} %")
 
@@ -31,7 +31,8 @@ def nearest(p):
 
 rows, R = [], {}
 for name, P in sets.items():
-    _, it_def, t_def, conv_def = make_dataset(P, workers=2)      # 기본 초기값에서 (150 번 제한)
+    # 기본 초기값에서 (150 번 제한). 시간 비교가 공정하도록 대리모델 쪽과 같이 한 프로세스로 (병렬이면 코어를 나눠 느려짐)
+    _, it_def, t_def, conv_def = make_dataset(P, workers=1)
     pred = sur.predict(P)
     rec = []
     for p, ph0, i0, td, c0 in zip(P, pred, it_def, t_def, conv_def):
