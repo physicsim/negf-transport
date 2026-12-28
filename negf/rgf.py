@@ -133,3 +133,44 @@ class Strip2D:
     def mode_energies(self, i=0):
         """조각 i 의 가로 모드 에너지 (x 운동 에너지 0 일 때 밴드 바닥)."""
         return np.linalg.eigvalsh(self.slice_H(i)) - 2 * self.t
+
+
+def rgf_general(E, Hd, H01, sigL, sigR, need_density=True):
+    """블록 삼중대각 RGF, 조각 사이 결합이 일반 행렬 H01 (= H_{i,i+1}, H_{i+1,i} = H01†).
+    rgf() 는 H01 = -t I 인 특수한 경우. 반환: T, A1, A2."""
+    N, M = len(Hd), Hd[0].shape[0]
+    I = np.eye(M)
+    D = [E * I - Hd[i] for i in range(N)]
+    D[0] = D[0] - sigL
+    D[-1] = D[-1] - sigR
+    Cu, Cd = -H01, -H01.conj().T         # M_{i,i+1}, M_{i+1,i}
+    gR = [None] * N
+    gR[-1] = np.linalg.inv(D[-1])
+    for i in range(N - 2, -1, -1):
+        gR[i] = np.linalg.inv(D[i] - Cu @ gR[i + 1] @ Cd)
+    G_i0 = [gR[0]]
+    for i in range(N - 1):
+        G_i0.append(-gR[i + 1] @ Cd @ G_i0[i])
+    GamL = 1j * (sigL - sigL.conj().T)
+    GamR = 1j * (sigR - sigR.conj().T)
+    T = np.trace(GamR @ G_i0[-1] @ GamL @ G_i0[-1].conj().T).real
+    if not need_density:
+        return T, None, None
+    gL = [np.linalg.inv(D[0])]
+    for i in range(1, N):
+        gL.append(np.linalg.inv(D[i] - Cd @ gL[i - 1] @ Cu))
+    G_iN = [None] * N
+    G_iN[-1] = gL[-1]
+    for i in range(N - 1, 0, -1):
+        G_iN[i - 1] = -gL[i - 1] @ Cu @ G_iN[i]
+    A1 = np.array([np.einsum("ij,jk,ik->i", g, GamL, g.conj()).real for g in G_i0])
+    A2 = np.array([np.einsum("ij,jk,ik->i", g, GamR, g.conj()).real for g in G_iN])
+    return T, A1, A2
+
+
+def lead_sigmas_general(E, H00L, H00R, H01, eta=1e-9):
+    """왼쪽 접촉 (…, -2, -1) 과 오른쪽 접촉 (N, N+1, …) 의 자기에너지 (Sancho-Rubio).
+    Σ_L = H01† g_L H01,  Σ_R = H01 g_R H01†"""
+    gL = sancho_rubio(E, H00L, H01.conj().T, eta=eta)
+    gR = sancho_rubio(E, H00R, H01, eta=eta)
+    return H01.conj().T @ gL @ H01, H01 @ gR @ H01.conj().T

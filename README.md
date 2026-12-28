@@ -3,7 +3,7 @@
 > 1D 유효질량 NEGF 부터 시작해 포아송과 자기일관으로 결합한 나노 트랜지스터(2중 게이트, GAA, 터널 FET)까지. 모든 단계를 해석해나 보존 법칙으로 검증해요.
 > **English:** A from-scratch NEGF quantum-transport code (NumPy/SciPy), validated step by step against analytic results, building up to self-consistent Poisson–NEGF simulations of ultra-scaled MOSFETs and tunnel FETs.
 
-**진행:** 2 주차 (자기일관, 2D MOSFET) 완료 · 계획 2027-01-12 ~ 02-12
+**진행:** 3 주차 (축소, 골짜기, GAA, 터널 FET) 완료 · 계획 2027-01-12 ~ 02-12
 
 ## 1 주차 결과
 | 확인 | 결과 | 노트 |
@@ -33,11 +33,22 @@
 | L_g 10 nm: SS / DIBL / I_on/I_off | 74 mV/dec / 93 mV/V / 1.3 × 10⁵ | day11 |
 | 꺼짐 전류 중 소스-드레인 터널링 | 45 % (장벽 꼭대기 모형과 비교) | day11 |
 
+## 3 주차 결과
+| 확인 | 결과 | 노트 |
+|---|---|---|
+| 게이트 길이 20 → 5 nm (2D NEGF) | SS 61 → 204 mV/dec, I_on/I_off 10⁷ → 60, 꺼짐 터널링 4 → 73 % | day12 |
+| 터널링 NEGF vs WKB (5 nm, 장벽 아래 50–200 meV) | 0.8–1.2 배 | day12 |
+| 실리콘 6 골짜기 (P1 질량 읽기) | 3 nm: 2 골짜기 근사 1 % 안, 7 nm: 다른 골짜기 전자 44 % | day13 |
+| 자연 길이 1D 모형 vs 2D | SS 10 % 안 → GAA 는 30 % 짧은 게이트로 DG 와 같은 SS | day14 |
+| P1 sp3s* 복소 밴드 → 2 밴드 질량 | GaAs m* = 0.100, κ 7 % 안 | day15 |
+| 균일 전기장 대역간 터널링 vs Kane (Landau-Zener) | 기울기 0.4 %, 앞 계수 0.955 (Wilson 항 없으면 1.92: 격자 두 배 문제) | day15 |
+| 터널 FET 최소 SS (GaAs / InGaAs / InAs) | 29 / 42 / 73 mV/dec, 켜짐 전류와 양극성의 맞교환 | day16 |
+
 ## 실행
 Codespace (CPU) 에서:
 ```bash
 pip install -r requirements.txt      # Codespace 는 자동
-python -m pytest -q                   # 40 개, 약 15 초
+python -m pytest -q                   # 51 개, 약 15 초
 cd scripts && for d in day0*.py day1*.py; do python $d; done     # 2 주차 전체 약 6 분 (CPU 2 코어)
 ```
 그림과 요약은 `results/dayNN/`.
@@ -55,7 +66,11 @@ negf/mixing.py      단순 혼합, Anderson 혼합 (재시작)
 negf/scf1d.py       1D 자기일관 포아송-NEGF (비선형 포아송 예측자, 자연 길이 게이트)
 negf/modes.py       부대역, 양자 점 접촉, 모드 공간 투과율
 negf/rgf.py         재귀 그린 함수, 리드 자기에너지 (모드 분해, Sancho-Rubio), 2D 실공간 띠
-negf/mosfet.py      2D 2중 게이트 MOSFET: 2D 포아송 (유한 부피) + 모드 공간 NEGF
+negf/mosfet.py      2D 2중 게이트 MOSFET: 2D 포아송 (유한 부피) + 모드 공간 NEGF, 실리콘 6 골짜기
+negf/sp3s.py        P1 의 sp3s* 강결합 (Vogl) → 복소 밴드구조
+negf/twoband.py     2 밴드 격자 모형 (대역간 터널링), Kane 식
+negf/tfet.py        터널 FET (2 밴드 NEGF, 자연 길이 정전기)
+params/             (선택) P1 의 si_effmass_model.json 을 두면 DFT 질량 사용
 scripts/            날짜별 실행 스크립트
 tests/              해석해·보존 법칙 테스트
 notes/              날짜별 유도 노트
@@ -67,4 +82,7 @@ notes/              날짜별 유도 노트
 - Z. Ren et al., *nanoMOS 2.5: A two-dimensional simulator for quantum transport in double-gate MOSFETs*, IEEE TED 50, 1914 (2003).
 - A. Trellakis et al., *Iteration scheme for the solution of the two-dimensional Schrödinger-Poisson equations in quantum structures*, J. Appl. Phys. 81, 7880 (1997).
 - M. Lundstrom, J. Guo, *Nanoscale Transistors: Device Physics, Modeling and Simulation*, Springer (2006).
+- E. O. Kane, *Zener tunneling in semiconductors*, J. Phys. Chem. Solids 12, 181 (1959).
+- P. Vogl, H. P. Hjalmarson, J. D. Dow, J. Phys. Chem. Solids 44, 365 (1983).
+- A. M. Ionescu, H. Riel, *Tunnel field-effect transistors as energy-efficient electronic switches*, Nature 479, 329 (2011).
 - R. Lake, G. Klimeck, R. C. Bowen, D. Jovanovic, *Single and multiband modeling of quantum electron transport through layered semiconductor devices*, J. Appl. Phys. 81, 7845 (1997).

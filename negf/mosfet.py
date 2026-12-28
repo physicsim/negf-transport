@@ -13,9 +13,12 @@
   4. 2D 포아송 (비선형 예측자) → 새 φ.  1 로 (Anderson 혼합)
   부대역 사이 결합(모드 섞임)은 무시: 단면이 x 에 따라 천천히 변할 때 맞아요 (day09 에서 확인).
 
-실리콘 (100) 웨이퍼의 '바닥 골짜기' 2 개만: 가둠 질량 m_y = 0.916 (무거움 → 가장 낮은 부대역),
-수송·폭 질량 m_x = m_z = 0.19. 나머지 4 개 골짜기 (m_y = 0.19) 는 1/26 에 추가.
+골짜기 (valleys): 기본은 실리콘 (100) 웨이퍼의 '바닥 골짜기' 2 개만
+  (가둠 질량 m_y = 0.916 → 가장 낮은 부대역, 수송·폭 질량 m_x = m_z = 0.19).
+  valleys=si_valleys(...) 로 6 개 전부 (1/26).
 """
+import json
+import pathlib
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
@@ -28,11 +31,37 @@ from .transport import density_weighted, sqrt_grid
 
 K_Q = 18.0951  # q/ε0 [V nm]
 
+SI_EXP = {"m_l": 0.916, "m_t": 0.19}
+
+
+def load_si_masses(path=None):
+    """P1 (semi-dft) 15 단계의 results/si/effmass_model.json 이 있으면 DFT 질량, 없으면 실험값.
+    찾는 곳: path, params/si_effmass_model.json"""
+    root = pathlib.Path(__file__).resolve().parents[1]
+    for p in ([pathlib.Path(path)] if path else []) + [root / "params" / "si_effmass_model.json"]:
+        if p.exists():
+            d = json.loads(p.read_text())
+            return {"m_l": d["masses_dft"]["m_l"], "m_t": d["masses_dft"]["m_t"], "source": f"P1 DFT ({p.name})"}
+    return {**SI_EXP, "source": "실험값"}
+
+
+def si_valleys(m_l=0.916, m_t=0.19, which="all"):
+    """(001) 웨이퍼, x = [100] 수송, y = [001] 가둠, z = [010] 폭.
+    골짜기 한 쌍마다 (m_x, m_y, m_z, 겹침 수):
+      ±[001] (Δ2): 가둠 방향이 길이 방향 → m_y = m_l (무거움, 낮은 부대역)
+      ±[100]     : 수송 방향이 길이 방향 → m_x = m_l (전류에 무거움)
+      ±[010]     : 폭 방향이 길이 방향  → m_z = m_l"""
+    v = [dict(name="Δ2 [001]", m_x=m_t, m_y=m_l, m_z=m_t, g=2)]
+    if which == "all":
+        v += [dict(name="Δ4 [100]", m_x=m_l, m_y=m_t, m_z=m_t, g=2),
+              dict(name="Δ4 [010]", m_x=m_t, m_y=m_t, m_z=m_l, g=2)]
+    return v
+
 
 class DGMOSFET:
     def __init__(self, L_g=10.0, L_sd=10.0, T_si=3.0, t_ox=1.0, dx=0.25, dy=0.25,
                  N_sd=0.1, eps_si=11.7, eps_ox=3.9, phi_ms=0.35,
-                 m_x=0.19, m_y=0.916, m_z=0.19, g_v=2, n_sub=3, kT=KT300, n_energy=300):
+                 m_x=0.19, m_y=0.916, m_z=0.19, g_v=2, n_sub=3, kT=KT300, n_energy=300, valleys=None):
         self.L_g, self.L_sd, self.T_si, self.t_ox = L_g, L_sd, T_si, t_ox
         self.dx, self.dy = dx, dy
         self.Lx = 2 * L_sd + L_g
@@ -40,7 +69,9 @@ class DGMOSFET:
         self.x = np.arange(int(round(self.Lx / dx)) + 1) * dx
         self.y = np.arange(int(round(self.Ly / dy)) + 1) * dy
         self.Nx, self.Ny = len(self.x), len(self.y)
-        self.m_x, self.m_y, self.m_z, self.g_v, self.n_sub = m_x, m_y, m_z, g_v, n_sub
+        self.valleys = valleys or [dict(name="Δ2", m_x=m_x, m_y=m_y, m_z=m_z, g=g_v)]
+        v0 = self.valleys[0]
+        self.m_x, self.m_y, self.m_z, self.g_v, self.n_sub = v0["m_x"], v0["m_y"], v0["m_z"], v0["g"], n_sub
         self.kT, self.phi_ms, self.n_energy = kT, phi_ms, n_energy
         self.eps_si, self.eps_ox = eps_si, eps_ox
         # 실리콘 안쪽 y 노드 (경계 노드는 파동함수 0)
@@ -52,7 +83,10 @@ class DGMOSFET:
         self.gate_x = (self.x >= L_sd - 1e-9) & (self.x <= L_sd + L_g + 1e-9)
         self._build_poisson()
         # 1D 상태밀도 (2D 부대역) 예측자용: n ≈ Nc2 ln(1 + e^η) / T_si
-        self.Nc2 = g_v * np.sqrt(m_x * m_z) * kT / (np.pi * 2 * HB2M0) / T_si    # [1/nm³]
+        # 골짜기가 여러 개면 상태밀도를 모두 더해요. 가장 낮은 골짜기만 쓰면 축퇴된 소스·드레인에서
+        # dn/dφ 를 과소평가해 반복이 진동해요 (day13 노트). 예측자는 속도에만 영향.
+        # 또 축퇴 영역에서는 부대역 여러 개가 차니 n_sub 배. 비축퇴(채널)에서는 dn/dφ = n/V_T 라 이 값과 무관.
+        self.Nc2 = n_sub * sum(v["g"] * np.sqrt(v["m_x"] * v["m_z"]) for v in self.valleys) * kT / (np.pi * 2 * HB2M0) / T_si
 
     # ---------------- 포아송 ----------------
     def _build_poisson(self):
@@ -109,9 +143,9 @@ class DGMOSFET:
         return phi.reshape(self.Nx, self.Ny)
 
     # ---------------- 부대역 ----------------
-    def subbands(self, phi):
+    def subbands(self, phi, m_y=None):
         """x 마다 실리콘 안 y 방향 고유값·고유벡터. 반환 E (Nx, n_sub), chi2 (Nx, n_sub, len(jsi))."""
-        t = HB2M0 / (self.m_y * self.dy ** 2)
+        t = HB2M0 / ((m_y or self.m_y) * self.dy ** 2)
         M = len(self.jsi)
         T = np.diag(np.full(M, 2 * t)) - t * (np.eye(M, k=1) + np.eye(M, k=-1))
         E = np.empty((self.Nx, self.n_sub))
@@ -122,32 +156,44 @@ class DGMOSFET:
         return E, chi2
 
     # ---------------- 전하와 전류 ----------------
-    def charge(self, phi, VD):
-        """전자 밀도 n(x, y) [1/nm³]."""
-        E, chi2 = self.subbands(phi)
+    def charge(self, phi, VD, per_valley=False):
+        """전자 밀도 n(x, y) [1/nm³]. per_valley=True 면 골짜기별 목록도 반환."""
         muS, muD = 0.0, -VD
         top = max(muS, muD) + 20 * self.kT
-        nz1 = lambda e: n_transverse(muS, e, self.m_z, self.kT)
-        nz2 = lambda e: n_transverse(muD, e, self.m_z, self.kT)
         n = np.zeros((self.Nx, self.Ny))
-        for k in range(self.n_sub):
-            dev = Device1D(E[:, k], self.m_x, self.dx)
-            nk = 2 * self.g_v * density_weighted(dev, nz1, nz2, top, self.n_energy)   # [1/nm²]
-            n[:, self.jsi] += nk[:, None] * chi2[:, k, :] / self.dy
-        return n
+        parts = []
+        for v in self.valleys:
+            E, chi2 = self.subbands(phi, v["m_y"])
+            nz1 = lambda e, mz=v["m_z"]: n_transverse(muS, e, mz, self.kT)
+            nz2 = lambda e, mz=v["m_z"]: n_transverse(muD, e, mz, self.kT)
+            nv = np.zeros((self.Nx, self.Ny))
+            for k in range(self.n_sub):
+                if E[:, k].min() > top + 0.2:        # 너무 높은 부대역은 건너뜀
+                    continue
+                dev = Device1D(E[:, k], v["m_x"], self.dx)
+                nk = 2 * v["g"] * density_weighted(dev, nz1, nz2, top, self.n_energy)   # [1/nm²]
+                nv[:, self.jsi] += nk[:, None] * chi2[:, k, :] / self.dy
+            n += nv
+            parts.append(nv)
+        return (n, parts) if per_valley else n
 
-    def current(self, phi, VD, nE=1500):
-        """드레인 전류 [μA/μm] (탄도). I/W = g_v (2q/h) Σ_n ∫ T_n [N_z(μS - E) - N_z(μD - E)] dE"""
-        E_sub, _ = self.subbands(phi)
-        tot = 0.0
-        for k in range(self.n_sub):
-            dev = Device1D(E_sub[:, k], self.m_x, self.dx)
-            lo = max(dev.U_L, dev.U_R) + 1e-6
-            E = np.linspace(lo, 25 * self.kT + max(0, lo), nE)
-            T = dev.transmission(E)
-            supply = n_transverse(0.0, E, self.m_z, self.kT) - n_transverse(-VD, E, self.m_z, self.kT)
-            tot += np.trapezoid(T * supply, E)
-        return self.g_v * G0 * tot * 1e9          # A/nm → A/m = μA/μm
+    def current(self, phi, VD, nE=1500, per_valley=False):
+        """드레인 전류 [μA/μm] (탄도). I/W = Σ_골짜기 g_v (2q/h) Σ_n ∫ T_n [N_z(μS - E) - N_z(μD - E)] dE"""
+        out = []
+        for v in self.valleys:
+            E_sub, _ = self.subbands(phi, v["m_y"])
+            tot = 0.0
+            for k in range(self.n_sub):
+                dev = Device1D(E_sub[:, k], v["m_x"], self.dx)
+                lo = max(dev.U_L, dev.U_R) + 1e-6
+                if E_sub[:, k].max() > 30 * self.kT:          # 장벽이 μ_S 보다 30 kT 위: 무시
+                    continue
+                E = np.linspace(lo, 25 * self.kT + max(0, lo), nE)
+                T = dev.transmission(E)
+                supply = n_transverse(0.0, E, v["m_z"], self.kT) - n_transverse(-VD, E, v["m_z"], self.kT)
+                tot += np.trapezoid(T * supply, E)
+            out.append(v["g"] * G0 * tot * 1e9)          # A/nm → A/m = μA/μm
+        return (sum(out), out) if per_valley else sum(out)
 
     # ---------------- 자기일관 ----------------
     def initial_guess(self, VG, VD):
